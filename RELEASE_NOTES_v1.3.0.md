@@ -17,4 +17,4 @@ This release adds PlayStation 1 POPStarter support and makes downloaded artwork 
 - Unit tests cover POPStarter VCD serial extraction, DuckStation serial normalization and lookup, and output image dimensions.
 - GitHub Actions compiles both application entry points and runs the unit test suite.
 - The Windows GUI executable is built from this tag using PyInstaller, including CustomTkinter resources, and published with its SHA-256 checksum.
-- The release workflow checks locally fetched Git tags before publishing, so it will never overwrite an existing version.
+- The release workflow validates the numeric version and checks locally fetched Git tags before publishing, so it will never overwrite an existing version.
