@@ -617,7 +617,7 @@ if __name__ == "__main__":
         name = lookup_ps1_game_name(original_gameid, ps1_game_database)
         if not name:
             name = re.sub(
-                r"^[A-Z]{4}[_-]\\d{3}\\.\\d{2}[._ -]*", "", vcd_file.stem, flags=re.IGNORECASE
+                r"^[A-Z]{4}[_-]\d{3}\.\d{2}[._ -]*", "", vcd_file.stem, flags=re.IGNORECASE
             )
             name = name.replace("_", " ").replace(".", " ").strip()
 
