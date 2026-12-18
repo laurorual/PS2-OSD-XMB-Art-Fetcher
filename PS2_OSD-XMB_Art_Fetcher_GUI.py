@@ -450,7 +450,7 @@ class App(ctk.CTk):
             name = lookup_ps1_game_name(original_gameid, ps1_game_database)
             if not name:
                 name = re.sub(
-                    r"^[A-Z]{4}[_-]\\d{3}\\.\\d{2}[._ -]*", "", vcd_file.stem, flags=re.IGNORECASE
+                    r"^[A-Z]{4}[_-]\d{3}\.\d{2}[._ -]*", "", vcd_file.stem, flags=re.IGNORECASE
                 )
                 name = name.replace("_", " ").replace(".", " ").strip()
 
@@ -519,7 +519,7 @@ class App(ctk.CTk):
         
         # Display summary in log
         self._log_message("\n" + self.L["summary_title"])
-        self._log_message(self.L["total_processed"].format(total_isos))
+        self._log_message(self.L["total_processed"].format(total_files))
         self._log_message(self.L["success_count"].format(len(successful_games)))
         self._log_message(self.L["failed_count"].format(len(failed_games_info)))
 
