@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test dependencies
+        run: python -m pip install Pillow PyYAML requests
+
+      - name: Compile application modules
+        run: |
+          python -m py_compile \
+            PS2_OSD-XMB_Art_Fetcher.py \
+            PS2_OSD-XMB_Art_Fetcher_GUI.py \
+            artwork_utils.py \
+            ps1_support.py
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
