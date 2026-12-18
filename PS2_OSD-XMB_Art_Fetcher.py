@@ -12,6 +12,13 @@ from pathlib import Path
 from io import BytesIO
 from difflib import SequenceMatcher
 
+from artwork_utils import download_and_save_artwork
+from ps1_support import (
+    extract_ps1_gameid_from_vcd,
+    load_ps1_game_database,
+    lookup_ps1_game_name,
+)
+
 # Suppress the specific deprecation warning
 warnings.filterwarnings("ignore", category=DeprecationWarning, message="Testing an element's truth value")
 
@@ -114,8 +121,8 @@ LANGUAGES = {
     "pt": {
         "choose_lang": "Selecione o idioma / Select language:\n1 - Português\n2 - English\nEscolha: ",
         "invalid_lang": "Opção inválida, padrão Português selecionado.",
-        "ask_root": "Digite o diretório raiz que contém as pastas 'OSDXMB' e 'DVD': ",
-        "missing_folders": "Erro: As pastas 'OSDXMB' y 'DVD' devem existir dentro do diretório fornecido.",
+        "ask_root": "Digite o diretório raiz com 'OSDXMB' e 'DVD' (PS2) e/ou 'POPS' (PS1): ",
+        "missing_folders": "Erro: a pasta 'OSDXMB' e pelo menos uma das pastas 'DVD' ou 'POPS' devem existir no diretório informado.",
         "ask_api_key": ("Digite sua SteamGridDB API Key: ",
                          "Este aplicativo utiliza a API do SteamGridDB para obter as artes caso não consiga obter de outras formas. Você pode obter sua API Key gratuitamente em https://www.steamgriddb.com/profile/preferences na seção 'API Key'."),
         "api_key_optional": "A API Key é OPCIONAL. Pressione Enter para pular ou digite sua API e pressione Enter: ",
@@ -128,7 +135,7 @@ LANGUAGES = {
         "successful_games": "Jogos com arte baixada com sucesso:",
         "failed_games": "Jogos sem arte disponível:",
         "press_any_key": "Pressione qualquer tecla para sair...",
-        "total_processed": "Total de ISOs processados: {}",
+        "total_processed": "Total de arquivos de jogos processados: {}",
         "success_count": "Artes baixadas com sucesso: {}",
         "failed_count": "Artes não encontradas: {}",
         "exclude_prompt": "\nDeseja adicionar os jogos sem arte à lista de exclusão?\n1 - Sim\n2 - Não\nEscolha: ",
@@ -139,8 +146,8 @@ LANGUAGES = {
     "en": {
         "choose_lang": "Select language:\n1 - Portuguese\n2 - English\nChoice: ",
         "invalid_lang": "Invalid option, defaulting to English.",
-        "ask_root": "Enter the root directory containing 'OSDXMB' and 'DVD' folders: ",
-        "missing_folders": "Error: The 'OSDXMB' and 'DVD' folders must exist inside the provided directory.",
+        "ask_root": "Enter the root directory containing 'OSDXMB' and 'DVD' (PS2) and/or 'POPS' (PS1): ",
+        "missing_folders": "Error: 'OSDXMB' and at least one of 'DVD' or 'POPS' must exist in the selected directory.",
         "ask_api_key": ("Enter your SteamGridDB API Key: ",
                          "This app uses the SteamGridDB API to fetch artwork if it cannot be obtained through other means. You can get your API Key for free at https://www.steamgriddb.com/profile/preferences under the 'API Key' section."),
         "api_key_optional": "API Key is OPTIONAL. Press Enter to skip or type your API key and press Enter: ",
@@ -153,7 +160,7 @@ LANGUAGES = {
         "successful_games": "Games with art successfully downloaded:",
         "failed_games": "Games without available art:",
         "press_any_key": "Press any key to exit...",
-        "total_processed": "Total ISOs processed: {}",
+        "total_processed": "Total game files processed: {}",
         "success_count": "Art successfully downloaded: {}",
         "failed_count": "Art not found: {}",
         "exclude_prompt": "\nDo you want to add games without art to the exclusion list?\n1 - Yes\n2 - No\nChoice: ",
@@ -452,20 +459,35 @@ if __name__ == "__main__":
 
     root_path = Path(root)
 
-    if not (root_path / "OSDXMB").exists() or not (root_path / "DVD").exists():
+    dvd_path = root_path / "DVD"
+    pops_directories = [root_path / "POPS", root_path / "__.POPS"]
+    pops_directories = [folder for folder in pops_directories if folder.is_dir()]
+
+    if not (root_path / "OSDXMB").is_dir() or (not dvd_path.is_dir() and not pops_directories):
         print(L["missing_folders"])
         sys.exit(1)
 
     print(L["process_start"])
     log("=== PS2 ISO Scan Started ===")
 
-    dvd_path = root_path / "DVD"
-    
-    # Get all ISO files and filter out excluded ones
-    iso_files = [iso_file for iso_file in dvd_path.glob("*.iso") 
-                if iso_file.name not in cache["excluded_files"]]
-    
-    total_isos = len(iso_files)
+    # PS2 games are stored as ISO files in DVD. PS1 games for POPStarter are
+    # stored as VCD images in POPS (or the legacy __.POPS directory).
+    iso_files = sorted(dvd_path.glob("*.iso")) if dvd_path.is_dir() else []
+    iso_files = [item for item in iso_files if item.name not in cache["excluded_files"]]
+    ps1_vcd_files = []
+    for pops_directory in pops_directories:
+        ps1_vcd_files.extend(
+            (pops_directory, item)
+            for item in pops_directory.iterdir()
+            if item.is_file() and item.suffix.lower() == ".vcd"
+        )
+    ps1_vcd_files = [
+        (folder, item) for folder, item in ps1_vcd_files
+        if "{}/{}".format(folder.name, item.name) not in cache["excluded_files"]
+        and item.name not in cache["excluded_files"]
+    ]
+
+    total_files = len(iso_files) + len(ps1_vcd_files)
     
     for iso_file in iso_files:
         filename = iso_file.name
@@ -523,9 +545,7 @@ if __name__ == "__main__":
 
         if logo_url:
             try:
-                r = requests.get(logo_url)
-                with open(art_path / "ICON0.png", "wb") as f:
-                    f.write(r.content)
+                download_and_save_artwork(logo_url, art_path / "ICON0.PNG")
                 log(f"Saved ICON0.png for {name} [{original_gameid}]")
                 logo_success = True
             except Exception as e:
@@ -533,9 +553,7 @@ if __name__ == "__main__":
 
         if hero_url:
             try:
-                r = requests.get(hero_url)
-                with open(art_path / "PIC1.png", "wb") as f:
-                    f.write(r.content)
+                download_and_save_artwork(hero_url, art_path / "PIC1.PNG")
                 log(f"Saved PIC1.png for {name} [{original_gameid}]")
                 hero_success = True
             except Exception as e:
@@ -561,7 +579,94 @@ if __name__ == "__main__":
             save_cache(cache)
             failed_games.append(f"{name} (GameID: {original_gameid} - No art found)")
 
-    log("=== PS2 ISO Scan Finished ===")
+    # Scan PS1 POPStarter images after PS2 ISOs.
+    ps1_game_database = {}
+    if ps1_vcd_files:
+        try:
+            ps1_game_database = load_ps1_game_database(log)
+        except Exception as e:
+            log("[ERROR] Failed to load the PlayStation game database: {}".format(e))
+
+    for pops_directory, vcd_file in ps1_vcd_files:
+        filename = vcd_file.name
+        cache_key = "{}/{}".format(pops_directory.name, filename)
+
+        cache_entry = cache["scanned_files"].get(cache_key)
+        if cache_entry and cache_entry.get("status") == "OK":
+            log("Skipping {} - already processed successfully".format(cache_key))
+            successful_games.append(
+                "{} (GameID: {})".format(cache_entry.get("game_name", "Unknown"), cache_entry["gameid"])
+            )
+            continue
+
+        log("Processing PS1 VCD: {}".format(cache_key))
+        try:
+            original_gameid = extract_ps1_gameid_from_vcd(vcd_file)
+        except Exception as e:
+            log("[ERROR] Could not identify {}: {}".format(filename, e))
+            original_gameid = None
+
+        if not original_gameid:
+            cache["scanned_files"][cache_key] = {
+                "status": "BAD", "gameid": "UNKNOWN", "reason": "Failed to extract PS1 GameID"
+            }
+            save_cache(cache)
+            failed_games.append("{} (Failed to extract PS1 GameID)".format(cache_key))
+            continue
+
+        name = lookup_ps1_game_name(original_gameid, ps1_game_database)
+        if not name:
+            name = re.sub(
+                r"^[A-Z]{4}[_-]\\d{3}\\.\\d{2}[._ -]*", "", vcd_file.stem, flags=re.IGNORECASE
+            )
+            name = name.replace("_", " ").replace(".", " ").strip()
+
+        if not name:
+            log("[WARN] No title found for PS1 GameID {}.".format(original_gameid))
+            cache["scanned_files"][cache_key] = {
+                "status": "BAD", "gameid": original_gameid, "reason": "PS1 title not found"
+            }
+            save_cache(cache)
+            failed_games.append("{} (GameID: {} - Title not found)".format(cache_key, original_gameid))
+            continue
+
+        log("Identified PS1 game: {} [{}]".format(name, original_gameid))
+        art_path = root_path / "OSDXMB" / "ART" / original_gameid
+        art_path.mkdir(parents=True, exist_ok=True)
+        logo_url, hero_url = fetch_sgdb_images(name, api_key)
+        logo_success = False
+        hero_success = False
+
+        if logo_url:
+            try:
+                download_and_save_artwork(logo_url, art_path / "ICON0.PNG")
+                log("Saved ICON0.PNG for {} [{}]".format(name, original_gameid))
+                logo_success = True
+            except Exception as e:
+                log("[ERROR] Failed to save ICON0.PNG for {}: {}".format(name, e))
+
+        if hero_url:
+            try:
+                download_and_save_artwork(hero_url, art_path / "PIC1.PNG")
+                log("Saved PIC1.PNG for {} [{}]".format(name, original_gameid))
+                hero_success = True
+            except Exception as e:
+                log("[ERROR] Failed to save PIC1.PNG for {}: {}".format(name, e))
+
+        if logo_success or hero_success:
+            cache["scanned_files"][cache_key] = {
+                "status": "OK", "gameid": original_gameid, "game_name": name
+            }
+            successful_games.append("{} (GameID: {})".format(name, original_gameid))
+        else:
+            cache["scanned_files"][cache_key] = {
+                "status": "BAD", "gameid": original_gameid,
+                "game_name": name, "reason": "No art found"
+            }
+            failed_games.append("{} (GameID: {} - No art found)".format(cache_key, original_gameid))
+        save_cache(cache)
+
+    log("=== PS2 / PS1 Scan Finished ===")
     print(L["process_end"])
     
     # Ask user if they want to add failed games to exclusion list
@@ -583,7 +688,7 @@ if __name__ == "__main__":
     clear_screen()
     print(L["summary_title"])
     print()
-    print(L["total_processed"].format(total_isos))
+    print(L["total_processed"].format(total_files))
     print(L["success_count"].format(len(successful_games)))
     print(L["failed_count"].format(len(failed_games)))
     print()
