@@ -1,0 +1,19 @@
+# PS2 OSD-XMB Art Fetcher v1.3.0
+
+This release adds PlayStation 1 POPStarter support and makes downloaded artwork match the dimensions expected by OSD-XMB.
+
+## What's new
+
+- Scan PlayStation 1 POPStarter `.VCD` images stored in `POPS/` or `__.POPS/`.
+- Identify the disc serial from the POPStarter VCD data, with a filename fallback when the boot data does not expose a standard serial.
+- Look up PS1 titles using DuckStation's game database, cached locally after the first download.
+- Save PS1 artwork under `OSDXMB/ART/<serial>/`, alongside PS2 artwork.
+- Resize `ICON0.PNG` to 128×128 using aspect-fit and transparent padding.
+- Resize `PIC1.PNG` to 640×448 using cover scaling and a centered crop.
+- Apply the same artwork sizing to PS1 and PS2 downloads in both the command-line and GUI applications.
+
+## Validation
+
+- Unit tests cover POPStarter VCD serial extraction, DuckStation serial normalization and lookup, and output image dimensions.
+- GitHub Actions compiles both application entry points and runs the unit test suite.
+- The Windows GUI executable is built from this tag using PyInstaller and published with its SHA-256 checksum.
