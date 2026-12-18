@@ -16,6 +16,13 @@ from io import BytesIO
 from difflib import SequenceMatcher
 from PIL import Image
 
+from artwork_utils import download_and_save_artwork
+from ps1_support import (
+    extract_ps1_gameid_from_vcd,
+    load_ps1_game_database,
+    lookup_ps1_game_name,
+)
+
 # --- SCRIPT CONFIGURATION & HELPER FUNCTION ---
 
 # Helper function to find bundled assets
@@ -43,10 +50,10 @@ LANGUAGES = {
         "title": "OSD-XMB Art Fetcher",
         "choose_lang": "Selecione o idioma / Select language:\n1 - Português\n2 - English\nEscolha: ",
         "invalid_lang": "Opção inválida, padrão Português selecionado.",
-        "ask_root": "Diretório raiz contendo as pastas 'OSDXMB' e 'DVD':",
+        "ask_root": "Diretório contendo 'OSDXMB' e 'DVD' (PS2) e/ou 'POPS' (PS1):",
         "browse": "Procurar...",
         "missing_folders_title": "Erro de Diretório",
-        "missing_folders": "Erro: As pastas 'OSDXMB' e 'DVD' devem existir dentro do diretório fornecido.",
+        "missing_folders": "Erro: a pasta 'OSDXMB' e pelo menos uma das pastas 'DVD' ou 'POPS' devem existir no diretório informado.",
         "ask_api_key": "Sua API Key do SteamGridDB (Opcional):",
         "api_key_optional": "Pressione Enter para pular ou digite sua API e pressione Enter.",
         "process_start": "Iniciar Escaneamento",
@@ -59,7 +66,7 @@ LANGUAGES = {
         "summary_title": "=== RESUMO DO PROCESSAMENTO ===",
         "successful_games": "Jogos com arte baixada com sucesso:",
         "failed_games": "Jogos sem arte disponível:",
-        "total_processed": "Total de ISOs processados: {}",
+        "total_processed": "Total de arquivos de jogos processados: {}",
         "success_count": "Artes baixadas com sucesso: {}",
         "failed_count": "Artes não encontradas: {}",
         "exclude_prompt_title": "Excluir Jogos Falhados?",
@@ -75,10 +82,10 @@ LANGUAGES = {
         "title": "OSD-XMB Art Fetcher",
         "choose_lang": "Select language:\n1 - Portuguese\n2 - English\nChoice: ",
         "invalid_lang": "Invalid option, defaulting to English.",
-        "ask_root": "Root directory containing 'OSDXMB' and 'DVD' folders:",
+        "ask_root": "Root directory containing 'OSDXMB' and 'DVD' (PS2) and/or 'POPS' (PS1):",
         "browse": "Browse...",
         "missing_folders_title": "Directory Error",
-        "missing_folders": "Error: The 'OSDXMB' and 'DVD' folders must exist inside the provided directory.",
+        "missing_folders": "Error: 'OSDXMB' and at least one of 'DVD' or 'POPS' must exist in the selected directory.",
         "ask_api_key": "Your SteamGridDB API Key (Optional):",
         "api_key_optional": "Press Enter to skip or type your API key and press Enter.",
         "process_start": "Start Scan",
@@ -91,7 +98,7 @@ LANGUAGES = {
         "summary_title": "=== PROCESSING SUMMARY ===",
         "successful_games": "Games with art successfully downloaded:",
         "failed_games": "Games without available art:",
-        "total_processed": "Total ISOs processed: {}",
+        "total_processed": "Total game files processed: {}",
         "success_count": "Art successfully downloaded: {}",
         "failed_count": "Art not found: {}",
         "exclude_prompt_title": "Exclude Failed Games?",
@@ -308,7 +315,10 @@ class App(ctk.CTk):
         self.after(0, self._log_message, self.L["config_saved"])
 
         root_path = Path(root)
-        if not (root_path / "OSDXMB").exists() or not (root_path / "DVD").exists():
+        dvd_path = root_path / "DVD"
+        pops_directories = [root_path / "POPS", root_path / "__.POPS"]
+        pops_directories = [folder for folder in pops_directories if folder.is_dir()]
+        if not (root_path / "OSDXMB").is_dir() or (not dvd_path.is_dir() and not pops_directories):
             self.after(0, self._show_popup, "missing_folders_title", "missing_folders", {"ok": True})
             self.after(0, lambda: self.start_button.configure(text=self.L["process_start"], state="normal"))
             return
@@ -326,9 +336,22 @@ class App(ctk.CTk):
         successful_games = []
         failed_games_info = [] # Store tuple of (display_name, iso_filename)
 
-        dvd_path = root_path / "DVD"
-        iso_files = [f for f in dvd_path.glob("*.iso") if f.name not in cache.get("excluded_files", [])]
-        total_isos = len(iso_files)
+        # PS2 games are ISO files in DVD; PS1 POPStarter games are VCD files in POPS.
+        iso_files = sorted(dvd_path.glob("*.iso")) if dvd_path.is_dir() else []
+        iso_files = [f for f in iso_files if f.name not in cache.get("excluded_files", [])]
+        ps1_vcd_files = []
+        for pops_directory in pops_directories:
+            ps1_vcd_files.extend(
+                (pops_directory, item)
+                for item in pops_directory.iterdir()
+                if item.is_file() and item.suffix.lower() == ".vcd"
+            )
+        ps1_vcd_files = [
+            (folder, item) for folder, item in ps1_vcd_files
+            if "{}/{}".format(folder.name, item.name) not in cache.get("excluded_files", [])
+            and item.name not in cache.get("excluded_files", [])
+        ]
+        total_files = len(iso_files) + len(ps1_vcd_files)
 
         for iso_file in iso_files:
             filename = iso_file.name
@@ -366,8 +389,7 @@ class App(ctk.CTk):
 
             if logo_url:
                 try:
-                    r = requests.get(logo_url)
-                    with open(art_path / "ICON0.png", "wb") as f: f.write(r.content)
+                    download_and_save_artwork(logo_url, art_path / "ICON0.PNG")
                     self.after(0, self._log_message, f"Saved ICON0.png for {name} [{original_gameid}]")
                     logo_success = True
                 except Exception as e:
@@ -375,8 +397,7 @@ class App(ctk.CTk):
             
             if hero_url:
                 try:
-                    r = requests.get(hero_url)
-                    with open(art_path / "PIC1.png", "wb") as f: f.write(r.content)
+                    download_and_save_artwork(hero_url, art_path / "PIC1.PNG")
                     self.after(0, self._log_message, f"Saved PIC1.png for {name} [{original_gameid}]")
                     hero_success = True
                 except Exception as e:
@@ -391,11 +412,97 @@ class App(ctk.CTk):
             
             self._save_cache(cache)
 
-        self.after(0, self._log_message, "=== PS2 ISO Scan Finished ===")
+        # Scan PS1 POPStarter VCD images using their disc serial numbers.
+        ps1_game_database = {}
+        if ps1_vcd_files:
+            try:
+                ps1_game_database = load_ps1_game_database(self._log)
+            except Exception as e:
+                self._log("[ERROR] Failed to load the PlayStation game database: {}".format(e))
+
+        for pops_directory, vcd_file in ps1_vcd_files:
+            filename = vcd_file.name
+            cache_key = "{}/{}".format(pops_directory.name, filename)
+            cache_entry = cache.get("scanned_files", {}).get(cache_key)
+            if cache_entry and cache_entry.get("status") == "OK":
+                self.after(0, self._log_message, "Skipping {} - already processed successfully".format(cache_key))
+                successful_games.append(
+                    "{} (GameID: {})".format(cache_entry.get("game_name", "Unknown"), cache_entry["gameid"])
+                )
+                continue
+
+            self.after(0, self._log_message, "Processing PS1 VCD: {}".format(cache_key))
+            try:
+                original_gameid = extract_ps1_gameid_from_vcd(vcd_file)
+            except Exception as e:
+                self._log("[ERROR] Could not identify {}: {}".format(filename, e))
+                original_gameid = None
+
+            if not original_gameid:
+                self.after(0, self._log_message, "Failed to extract PS1 GameID from {}".format(cache_key))
+                failed_games_info.append(("{} (Failed to extract PS1 GameID)".format(cache_key), cache_key))
+                cache["scanned_files"][cache_key] = {
+                    "status": "BAD", "gameid": "UNKNOWN", "reason": "Failed to extract PS1 GameID"
+                }
+                self._save_cache(cache)
+                continue
+
+            name = lookup_ps1_game_name(original_gameid, ps1_game_database)
+            if not name:
+                name = re.sub(
+                    r"^[A-Z]{4}[_-]\d{3}\.\d{2}[._ -]*", "", vcd_file.stem, flags=re.IGNORECASE
+                )
+                name = name.replace("_", " ").replace(".", " ").strip()
+
+            if not name:
+                self._log("[WARN] No title found for PS1 GameID {}.".format(original_gameid))
+                failed_games_info.append(("{} (GameID: {} - Title not found)".format(cache_key, original_gameid), cache_key))
+                cache["scanned_files"][cache_key] = {
+                    "status": "BAD", "gameid": original_gameid, "reason": "PS1 title not found"
+                }
+                self._save_cache(cache)
+                continue
+
+            self._log("Identified PS1 game: {} [{}]".format(name, original_gameid))
+            art_path = root_path / "OSDXMB" / "ART" / original_gameid
+            art_path.mkdir(parents=True, exist_ok=True)
+            logo_url, hero_url = self._fetch_sgdb_images(name, api_key)
+            logo_success, hero_success = False, False
+
+            if logo_url:
+                try:
+                    download_and_save_artwork(logo_url, art_path / "ICON0.PNG")
+                    self.after(0, self._log_message, "Saved ICON0.PNG for {} [{}]".format(name, original_gameid))
+                    logo_success = True
+                except Exception as e:
+                    self._log("[ERROR] Failed to save ICON0.PNG for {}: {}".format(name, e))
+
+            if hero_url:
+                try:
+                    download_and_save_artwork(hero_url, art_path / "PIC1.PNG")
+                    self.after(0, self._log_message, "Saved PIC1.PNG for {} [{}]".format(name, original_gameid))
+                    hero_success = True
+                except Exception as e:
+                    self._log("[ERROR] Failed to save PIC1.PNG for {}: {}".format(name, e))
+
+            if logo_success or hero_success:
+                successful_games.append("{} (GameID: {})".format(name, original_gameid))
+                cache["scanned_files"][cache_key] = {
+                    "status": "OK", "gameid": original_gameid, "game_name": name
+                }
+            else:
+                failed_games_info.append(("{} (GameID: {} - No art found)".format(cache_key, original_gameid), cache_key))
+                cache["scanned_files"][cache_key] = {
+                    "status": "BAD", "gameid": original_gameid,
+                    "game_name": name, "reason": "No art found"
+                }
+            self._save_cache(cache)
+
+        self.after(0, self._log_message, "=== PS2 / PS1 Scan Finished ===")
         self.after(0, self._log_message, self.L["process_end"])
 
         # --- Final Summary & Exclude Prompt ---
-        self.after(0, self._display_summary_and_finish, total_isos, successful_games, failed_games_info)
+        self.after(0, self._display_summary_and_finish, total_files, successful_games, failed_games_info)
 
     def _display_summary_and_finish(self, total_isos, successful_games, failed_games_info):
         """Displays the final summary and handles the exclude prompt."""
@@ -412,7 +519,7 @@ class App(ctk.CTk):
         
         # Display summary in log
         self._log_message("\n" + self.L["summary_title"])
-        self._log_message(self.L["total_processed"].format(total_isos))
+        self._log_message(self.L["total_processed"].format(total_files))
         self._log_message(self.L["success_count"].format(len(successful_games)))
         self._log_message(self.L["failed_count"].format(len(failed_games_info)))
 
