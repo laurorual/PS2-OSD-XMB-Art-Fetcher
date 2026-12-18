@@ -18,3 +18,5 @@ This release adds PlayStation 1 POPStarter support and makes downloaded artwork 
 - GitHub Actions compiles both application entry points and runs the unit test suite.
 - The Windows GUI executable is built from this tag using PyInstaller, including CustomTkinter resources, and published with its SHA-256 checksum.
 - The release workflow validates the numeric version and checks locally fetched Git tags before publishing, so it will never overwrite an existing version.
+
+The Windows package is built on GitHub Actions and includes a SHA-256 sidecar file for integrity verification.
