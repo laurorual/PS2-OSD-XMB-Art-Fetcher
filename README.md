@@ -2,12 +2,14 @@
 <p align="center"><img width="802" height="632" alt="Captura de tela 2025-09-17 165813" src="https://github.com/user-attachments/assets/b8be29f0-ed7c-404f-ab62-76c8f57a9b00" /></p>
 
 
-A powerful tool that automatically fetches high-quality artwork (logos and backgrounds) for your PS2 ISO games to use with the OSD-XMB PlayStation 2 homebrew.
+A tool that automatically fetches and formats high-quality artwork (icons and backgrounds) for PS1 and PS2 games to use with the OSD-XMB PlayStation 2 homebrew.
 
 # ✨ Features
-Automated Artwork Fetching: Downloads ICON0.png (logos) and PIC1.png (hero backgrounds) for all your PS2 ISO games
+Automated Artwork Fetching: Downloads ICON0.PNG (icons) and PIC1.PNG (backgrounds) for PS2 ISO games and PS1 POPStarter VCD images
 
-Smart Game Identification: Extracts GameIDs from ISO files and matches them with official PCSX2 database
+Smart Game Identification: Extracts PS2 GameIDs from ISO files using the PCSX2 database, and PS1 serials from POPStarter VCD images using the DuckStation game database
+
+Automatic Artwork Resizing: Converts ICON0.PNG to 128x128 and PIC1.PNG to 640x448, preserving aspect ratio and reducing file size
 
 Launchbox Games Database and SteamGridDB Integration: Pulls high-quality artwork from the largest game art databases
 
@@ -37,10 +39,21 @@ For Most Users (Recommended) - Using Pre-built Binaries:
     your_storage_root/
     ├── OSDXMB/
     │   └── ART/ (artwork will be saved here)
-    └── DVD/
-        ├── Game1.iso
-        ├── Game2.iso
-        └── ...
+    ├── DVD/ (PS2 games)
+    │   ├── Game1.iso
+    │   └── Game2.iso
+    └── POPS/ (PS1 games for POPStarter; optional)
+        ├── Game1.VCD
+        └── Game2.VCD
+
+## 🖼️ Artwork dimensions
+
+Downloaded images are automatically resized to the dimensions used by OSD-XMB:
+
+- `ICON0.PNG`: 128x128 pixels. The image is fitted inside a transparent square.
+- `PIC1.PNG`: 640x448 pixels. The image is scaled to cover the target size and center-cropped.
+
+PS1 artwork is saved under the disc serial extracted from each `.VCD`, alongside PS2 artwork, in `OSDXMB/ART/`.
 
 # 🛠️ Building Binaries
 
@@ -52,6 +65,12 @@ For Most Users (Recommended) - Using Pre-built Binaries:
 
 # Building executable on macOS or Linux
     pyinstaller --onefile --windowed --add-data "logo.png:." --name "PS2_OSD-XMB_Art_Fetcher" PS2_OSD-XMB_Art_Fetcher_GUI.py
+
+# 🧪 Running tests
+
+Run the built-in tests with:
+
+    python -m unittest discover -s tests
 
 # 🤝 Contributing
 
