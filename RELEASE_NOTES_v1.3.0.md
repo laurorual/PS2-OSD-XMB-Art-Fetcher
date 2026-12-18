@@ -20,3 +20,5 @@ This release adds PlayStation 1 POPStarter support and makes downloaded artwork 
 - The release workflow validates the numeric version and checks locally fetched Git tags before publishing, so it will never overwrite an existing version.
 
 The Windows package is built on GitHub Actions and includes a SHA-256 sidecar file for integrity verification.
+
+The publish job treats an absent tag as the expected first-release state and rejects only an existing tag.
