@@ -22,17 +22,10 @@ Multi-Language Support: English and Portuguese interfaces
 # 🚀 Usage
 For Most Users (Recommended) - Using Pre-built Binaries:
 
-1. Go to the Releases section of this repository
-2. Download the appropriate executable for your system
-3. (Optional) Go to SteamGridDB website, create an account and get your API KEYS
-4. Run the Executable:
-
-        Windows: Double-click PS2_OSD-XMB_Art_Fetcher.exe
-
-        Linux: Make executable first, then run:
-        bash
-        chmod +x PS2_OSD-XMB_Art_Fetcher
-        ./PS2_OSD-XMB_Art_Fetcher
+1. Open the [Releases](https://github.com/laurorual/PS2-OSD-XMB-Art-Fetcher/releases) page.
+2. On Windows, download and run `PS2_OSD-XMB_Art_Fetcher.exe`.
+3. On Linux or macOS, build the GUI executable from source using the instructions below.
+4. (Optional) Create a SteamGridDB account and add an API key. The key is optional; LaunchBox artwork and the PS1 game database can be used without it.
 
 # 📁 Expected Directory Structure
 
@@ -42,7 +35,7 @@ For Most Users (Recommended) - Using Pre-built Binaries:
     ├── DVD/ (PS2 games)
     │   ├── Game1.iso
     │   └── Game2.iso
-    └── POPS/ (PS1 games for POPStarter; optional)
+    └── POPS/ (or __.POPS/; PS1 games for POPStarter; optional)
         ├── Game1.VCD
         └── Game2.VCD
 
@@ -61,16 +54,27 @@ PS1 artwork is saved under the disc serial extracted from each `.VCD`, alongside
     pip install pyinstaller customtkinter Pillow requests PyYAML pycdlib
 
 # Building executable on Windows
-    pyinstaller --onefile --windowed --add-data "logo.png;." --name "PS2_OSD-XMB_Art_Fetcher" PS2_OSD-XMB_Art_Fetcher_GUI.py
+    pyinstaller --onefile --windowed --collect-all customtkinter --add-data "logo.png;." --name "PS2_OSD-XMB_Art_Fetcher" PS2_OSD-XMB_Art_Fetcher_GUI.py
 
 # Building executable on macOS or Linux
-    pyinstaller --onefile --windowed --add-data "logo.png:." --name "PS2_OSD-XMB_Art_Fetcher" PS2_OSD-XMB_Art_Fetcher_GUI.py
+    pyinstaller --onefile --windowed --collect-all customtkinter --add-data "logo.png:." --name "PS2_OSD-XMB_Art_Fetcher" PS2_OSD-XMB_Art_Fetcher_GUI.py
 
 # 🧪 Running tests
 
 Run the built-in tests with:
 
     python -m unittest discover -s tests
+
+# 📦 Latest release
+
+**v1.3.0** adds PlayStation 1 POPStarter VCD scanning and normalizes all downloaded artwork to the dimensions expected by OSD-XMB.
+
+- PS1 serial extraction from POPStarter VCD images in `POPS/` and `__.POPS/`, with game-name lookup through DuckStation's database.
+- `ICON0.PNG` is fitted to 128×128 with transparent padding; `PIC1.PNG` is scaled and center-cropped to 640×448.
+- Artwork resizing applies to both PS1 and PS2 games in the CLI and GUI.
+- Includes regression tests for VCD identification, serial normalization/database lookup, and image dimensions.
+
+See the [v1.3.0 release notes](https://github.com/laurorual/PS2-OSD-XMB-Art-Fetcher/releases/tag/v1.3.0).
 
 # 🤝 Contributing
 
