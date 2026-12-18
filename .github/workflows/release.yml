@@ -33,75 +33,21 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+) {
+          try {
+            $parsedVersion = [version]$version
+          }
+          catch {
+            throw "VERSION must use numeric major.minor.patch format."
+          }
+          if ($parsedVersion.Build -lt 0 -or $parsedVersion.Revision -ne -1) {
             throw "VERSION must use numeric major.minor.patch format."
           }
           if (-not (Test-Path "RELEASE_NOTES_v$version.md")) {
             throw "Missing RELEASE_NOTES_v$version.md"
           }
           $tag = "v$version"
-          $existingTag = git tag --list $tag
-          if ($existingTag) {
-            throw "Tag $tag already exists. Bump VERSION; published releases are immutable."
-          }
-          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Install application and build dependencies
-        shell: pwsh
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install pyinstaller customtkinter Pillow requests PyYAML pycdlib
-
-      - name: Compile modules and run unit tests
-        shell: pwsh
-        run: |
-          python -m py_compile `
-            PS2_OSD-XMB_Art_Fetcher.py `
-            PS2_OSD-XMB_Art_Fetcher_GUI.py `
-            artwork_utils.py `
-            ps1_support.py
-          python -m unittest discover -s tests -v
-
-      - name: Build Windows GUI executable
-        shell: pwsh
-        run: |
-          pyinstaller --noconfirm --clean --onefile --windowed `
-            --collect-all customtkinter `
-            --add-data "logo.png;." `
-            --name "PS2_OSD-XMB_Art_Fetcher" `
-            --distpath dist `
-            PS2_OSD-XMB_Art_Fetcher_GUI.py
-
-          $binary = "dist/PS2_OSD-XMB_Art_Fetcher.exe"
-          if (-not (Test-Path $binary)) {
-            throw "PyInstaller did not produce $binary"
-          }
-          $hash = (Get-FileHash $binary -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  PS2_OSD-XMB_Art_Fetcher.exe" |
-            Out-File -FilePath "dist/PS2_OSD-XMB_Art_Fetcher.exe.sha256" -Encoding ascii
-          Write-Host "Built v$env:APP_VERSION; SHA-256: $hash"
-
-      - name: Publish immutable GitHub release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = "v$env:APP_VERSION"
-          gh release create $tag `
-            "dist/PS2_OSD-XMB_Art_Fetcher.exe" `
-            "dist/PS2_OSD-XMB_Art_Fetcher.exe.sha256" `
-            --target "$env:GITHUB_SHA" `
-            --title "$tag - PS1 and artwork sizing" `
-            --notes-file "RELEASE_NOTES_v$env:APP_VERSION.md"
-) {
-            throw "VERSION must use numeric major.minor.patch format."
-          }
-          if (-not (Test-Path "RELEASE_NOTES_v$version.md")) {
-            throw "Missing RELEASE_NOTES_v$version.md"
-          }
-          $tag = "v$version"
-          $existingTag = git tag --list $tag
-          if ($existingTag) {
+          $existingTag = (git tag --list $tag).Trim()
+          if ($existingTag -ne "") {
             throw "Tag $tag already exists. Bump VERSION; published releases are immutable."
           }
           "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
